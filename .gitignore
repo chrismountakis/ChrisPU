@@ -1,0 +1,17 @@
+# Vivado build and log files
+*.jou
+*.log
+*.str
+*.pb
+*.wdb
+*.vcd
+.Xil/
+# Ignore heavy IP and Block Design caches
+*.cache/
+*.hw/
+*.ip_user_files/
+*.runs/
+*.sim/
+*.xpr
+*.bd
+.DS_Store
