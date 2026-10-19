@@ -15,3 +15,12 @@
 *.xpr
 *.bd
 .DS_Store
+# Generated Vivado project
+ChrisPU_Soc/
+# Simulation
+sim_build/
+results.xml
+__pycache__/
+*.fst
+# riscv-tests build output
+sw/build/
