@@ -15,16 +15,17 @@ set_property target_language Verilog [current_project]
 
 # CPU sources: constants.sv first, since every other file imports the package
 set rtl [list $root/rtl/constants.sv]
-foreach dir {. frontend frontend/bpu rename issue exu} {
+foreach dir {. frontend frontend/bpu rename issue exu lsu} {
     foreach f [lsort [glob -nocomplain $root/rtl/$dir/*.sv]] {
         if {[file tail $f] ne "constants.sv"} { lappend rtl $f }
     }
 }
-lappend rtl $root/rtl/ChrisPU_wrapper.v
+lappend rtl $root/rtl/ChrisPU_wrapper.v $root/rtl/video/video_out_adv7511.v $root/rtl/video/indexed_scaler.v $root/rtl/video/scaler_regs.v $root/rtl/video/scaler_core.v
 add_files -norecurse -fileset sources_1 $rtl
 update_compile_order -fileset sources_1
+add_files -norecurse -fileset constrs_1 $root/xdc/zedboard_io.xdc
 
-# Block design: Zynq PS, instruction/data BRAMs + AXI BRAM controllers, GPIO, ILA, ChrisPU_wrapper
+# Block design: Zynq PS (HP0 I-cache, HP1 data port, HP2 video), GPIO, VDMA, scaler, video timing controller, ADV7511 output, ChrisPU_wrapper
 source $root/bd/system.tcl
 regenerate_bd_layout
 validate_bd_design
@@ -39,5 +40,8 @@ update_compile_order -fileset sources_1
 
 # Run settings: defaults, plus retiming in synthesis
 set_property STEPS.SYNTH_DESIGN.ARGS.RETIMING true [get_runs synth_1]
+
+# Implementation: the strategy that closed timing at 100 MHz (WNS +0.003 ns). The margin is small, other strategies are not guaranteed to close
+set_property strategy Performance_ExtraTimingOpt [get_runs impl_1]
 
 puts "ChrisPU_Soc created in $proj_dir. Run synthesis/implementation from the Flow Navigator."

@@ -39,7 +39,7 @@ if { [string first $scripts_vivado_version $current_vivado_version] == -1 } {
 
 # The design that will be created by this Tcl script contains the following 
 # module references:
-# ChrisPU_wrapper
+# ChrisPU_wrapper, video_out_adv7511, indexed_scaler
 
 # Please add the sources of those modules before sourcing this Tcl script.
 
@@ -129,13 +129,14 @@ set bCheckIPsPassed 1
 set bCheckIPs 1
 if { $bCheckIPs == 1 } {
    set list_check_ips "\ 
-xilinx.com:ip:blk_mem_gen:*\
-xilinx.com:ip:axi_bram_ctrl:*\
 xilinx.com:ip:axi_gpio:*\
+xilinx.com:ip:clk_wiz:*\
 xilinx.com:ip:processing_system7:*\
 xilinx.com:ip:proc_sys_reset:*\
 xilinx.com:ip:xlslice:*\
-xilinx.com:ip:system_ila:*\
+xilinx.com:ip:axi_vdma:*\
+xilinx.com:ip:v_axi4s_vid_out:*\
+xilinx.com:ip:v_tc:*\
 "
 
    set list_ips_missing ""
@@ -162,6 +163,8 @@ set bCheckModules 1
 if { $bCheckModules == 1 } {
    set list_check_mods "\ 
 ChrisPU_wrapper\
+video_out_adv7511\
+indexed_scaler\
 "
 
    set list_mods_missing ""
@@ -228,8 +231,18 @@ proc create_root_design { parentCell } {
 
   set FIXED_IO [ create_bd_intf_port -mode Master -vlnv xilinx.com:display_processing_system7:fixedio_rtl:1.0 FIXED_IO ]
 
+  set IIC_0 [ create_bd_intf_port -mode Master -vlnv xilinx.com:interface:iic_rtl:1.0 IIC_0 ]
+
 
   # Create ports
+  set btn [ create_bd_port -dir I -from 4 -to 0 btn ]
+  set hd_clk [ create_bd_port -dir O hd_clk ]
+  set hd_d [ create_bd_port -dir O -from 15 -to 0 hd_d ]
+  set hd_de [ create_bd_port -dir O hd_de ]
+  set hd_hsync [ create_bd_port -dir O hd_hsync ]
+  set hd_vsync [ create_bd_port -dir O hd_vsync ]
+  set led [ create_bd_port -dir O -from 7 -to 0 led ]
+  set sw [ create_bd_port -dir I -from 7 -to 0 sw ]
 
   # Create instance: ChrisPU_wrapper_0, and set properties
   set block_name ChrisPU_wrapper
@@ -242,35 +255,13 @@ proc create_root_design { parentCell } {
      return 1
    }
   
-  # Create instance: Instruction_memory, and set properties
-  set Instruction_memory [ create_bd_cell -type ip -vlnv xilinx.com:ip:blk_mem_gen Instruction_memory ]
-  set_property -dict [ list \
-   CONFIG.Memory_Type {True_Dual_Port_RAM} \
- ] $Instruction_memory
-
-  # Create instance: axi_bram_ctrl_0, and set properties
-  set axi_bram_ctrl_0 [ create_bd_cell -type ip -vlnv xilinx.com:ip:axi_bram_ctrl axi_bram_ctrl_0 ]
-  set_property -dict [ list \
-   CONFIG.DATA_WIDTH {64} \
-   CONFIG.ECC_TYPE {0} \
-   CONFIG.SINGLE_PORT_BRAM {1} \
- ] $axi_bram_ctrl_0
-
-  # Create instance: axi_bram_ctrl_1, and set properties
-  set axi_bram_ctrl_1 [ create_bd_cell -type ip -vlnv xilinx.com:ip:axi_bram_ctrl axi_bram_ctrl_1 ]
-  set_property -dict [ list \
-   CONFIG.DATA_WIDTH {64} \
-   CONFIG.ECC_TYPE {0} \
-   CONFIG.SINGLE_PORT_BRAM {1} \
- ] $axi_bram_ctrl_1
-
   # Create instance: axi_gpio_0, and set properties
   set axi_gpio_0 [ create_bd_cell -type ip -vlnv xilinx.com:ip:axi_gpio axi_gpio_0 ]
   set_property -dict [ list \
    CONFIG.C_ALL_INPUTS_2 {1} \
    CONFIG.C_ALL_OUTPUTS {1} \
    CONFIG.C_ALL_OUTPUTS_2 {0} \
-   CONFIG.C_GPIO2_WIDTH {1} \
+   CONFIG.C_GPIO2_WIDTH {32} \
    CONFIG.C_GPIO_WIDTH {2} \
    CONFIG.C_IS_DUAL {1} \
    CONFIG.GPIO2_BOARD_INTERFACE {Custom} \
@@ -278,16 +269,50 @@ proc create_root_design { parentCell } {
    CONFIG.USE_BOARD_FLOW {true} \
  ] $axi_gpio_0
 
-  # Create instance: blk_mem_gen_0, and set properties
-  set blk_mem_gen_0 [ create_bd_cell -type ip -vlnv xilinx.com:ip:blk_mem_gen blk_mem_gen_0 ]
+  # Create instance: dmem_xbar, and set properties
+  set dmem_xbar [ create_bd_cell -type ip -vlnv xilinx.com:ip:axi_interconnect dmem_xbar ]
   set_property -dict [ list \
-   CONFIG.Enable_B {Use_ENB_Pin} \
-   CONFIG.Memory_Type {True_Dual_Port_RAM} \
-   CONFIG.Port_B_Clock {100} \
-   CONFIG.Port_B_Enable_Rate {100} \
-   CONFIG.Port_B_Write_Rate {50} \
-   CONFIG.Use_RSTB_Pin {true} \
- ] $blk_mem_gen_0
+   CONFIG.NUM_MI {4} \
+   CONFIG.NUM_SI {1} \
+ ] $dmem_xbar
+
+  # Create instance: gpio_in, and set properties
+  set gpio_in [ create_bd_cell -type ip -vlnv xilinx.com:ip:axi_gpio gpio_in ]
+  set_property -dict [ list \
+   CONFIG.C_ALL_INPUTS {1} \
+   CONFIG.C_ALL_INPUTS_2 {1} \
+   CONFIG.C_GPIO2_WIDTH {8} \
+   CONFIG.C_GPIO_WIDTH {5} \
+   CONFIG.C_IS_DUAL {1} \
+ ] $gpio_in
+
+  # Create instance: gpio_led, and set properties
+  set gpio_led [ create_bd_cell -type ip -vlnv xilinx.com:ip:axi_gpio gpio_led ]
+  set_property -dict [ list \
+   CONFIG.C_ALL_OUTPUTS {1} \
+   CONFIG.C_GPIO_WIDTH {8} \
+ ] $gpio_led
+
+  # Create instance: hdmi_out, and set properties
+  set block_name video_out_adv7511
+  set block_cell_name hdmi_out
+  if { [catch {set hdmi_out [create_bd_cell -type module -reference $block_name $block_cell_name] } errmsg] } {
+     catch {common::send_gid_msg -ssname BD::TCL -id 2095 -severity "ERROR" "Unable to add referenced block <$block_name>. Please add the files for ${block_name}'s definition into the project."}
+     return 1
+   } elseif { $hdmi_out eq "" } {
+     catch {common::send_gid_msg -ssname BD::TCL -id 2096 -severity "ERROR" "Unable to referenced block <$block_name>. Please add the files for ${block_name}'s definition into the project."}
+     return 1
+   }
+  
+  # Create instance: pix_clk_gen, and set properties
+  set pix_clk_gen [ create_bd_cell -type ip -vlnv xilinx.com:ip:clk_wiz pix_clk_gen ]
+  set_property -dict [ list \
+   CONFIG.CLKOUT1_REQUESTED_OUT_FREQ {25.175} \
+   CONFIG.PRIM_IN_FREQ {100.000} \
+   CONFIG.PRIM_SOURCE {No_buffer} \
+   CONFIG.USE_LOCKED {true} \
+   CONFIG.USE_RESET {false} \
+ ] $pix_clk_gen
 
   # Create instance: processing_system7_0, and set properties
   set processing_system7_0 [ create_bd_cell -type ip -vlnv xilinx.com:ip:processing_system7 processing_system7_0 ]
@@ -303,7 +328,7 @@ proc create_root_design { parentCell } {
    CONFIG.PCW_ACT_FPGA3_PERIPHERAL_FREQMHZ {10.000000} \
    CONFIG.PCW_ACT_PCAP_PERIPHERAL_FREQMHZ {200.000000} \
    CONFIG.PCW_ACT_QSPI_PERIPHERAL_FREQMHZ {200.000000} \
-   CONFIG.PCW_ACT_SDIO_PERIPHERAL_FREQMHZ {10.000000} \
+   CONFIG.PCW_ACT_SDIO_PERIPHERAL_FREQMHZ {50.000000} \
    CONFIG.PCW_ACT_SMC_PERIPHERAL_FREQMHZ {10.000000} \
    CONFIG.PCW_ACT_SPI_PERIPHERAL_FREQMHZ {10.000000} \
    CONFIG.PCW_ACT_TPIU_PERIPHERAL_FREQMHZ {200.000000} \
@@ -345,11 +370,15 @@ proc create_root_design { parentCell } {
    CONFIG.PCW_ENET1_RESET_ENABLE {0} \
    CONFIG.PCW_ENET_RESET_ENABLE {0} \
    CONFIG.PCW_ENET_RESET_SELECT {<Select>} \
+   CONFIG.PCW_EN_EMIO_CD_SDIO0 {0} \
+   CONFIG.PCW_EN_EMIO_I2C0 {1} \
    CONFIG.PCW_EN_EMIO_TTC0 {1} \
+   CONFIG.PCW_EN_EMIO_WP_SDIO0 {0} \
    CONFIG.PCW_EN_ENET0 {0} \
    CONFIG.PCW_EN_GPIO {1} \
+   CONFIG.PCW_EN_I2C0 {1} \
    CONFIG.PCW_EN_QSPI {1} \
-   CONFIG.PCW_EN_SDIO0 {0} \
+   CONFIG.PCW_EN_SDIO0 {1} \
    CONFIG.PCW_EN_TTC0 {1} \
    CONFIG.PCW_EN_UART1 {1} \
    CONFIG.PCW_EN_USB0 {0} \
@@ -370,12 +399,15 @@ proc create_root_design { parentCell } {
    CONFIG.PCW_FPGA_FCLK3_ENABLE {0} \
    CONFIG.PCW_GPIO_MIO_GPIO_ENABLE {1} \
    CONFIG.PCW_GPIO_MIO_GPIO_IO {MIO} \
-   CONFIG.PCW_I2C0_GRP_INT_ENABLE {0} \
-   CONFIG.PCW_I2C0_PERIPHERAL_ENABLE {0} \
+   CONFIG.PCW_I2C0_GRP_INT_ENABLE {1} \
+   CONFIG.PCW_I2C0_GRP_INT_IO {EMIO} \
+   CONFIG.PCW_I2C0_I2C0_IO {EMIO} \
+   CONFIG.PCW_I2C0_PERIPHERAL_ENABLE {1} \
    CONFIG.PCW_I2C0_RESET_ENABLE {0} \
    CONFIG.PCW_I2C1_RESET_ENABLE {0} \
-   CONFIG.PCW_I2C_PERIPHERAL_FREQMHZ {25} \
+   CONFIG.PCW_I2C_PERIPHERAL_FREQMHZ {111.111115} \
    CONFIG.PCW_I2C_RESET_ENABLE {1} \
+   CONFIG.PCW_I2C_RESET_SELECT {Share reset pin} \
    CONFIG.PCW_IOPLL_CTRL_FBDIV {48} \
    CONFIG.PCW_IO_IO_PLL_FREQMHZ {1600.000} \
    CONFIG.PCW_MIO_0_DIRECTION {inout} \
@@ -538,11 +570,11 @@ proc create_root_design { parentCell } {
    CONFIG.PCW_MIO_45_IOTYPE {LVCMOS 1.8V} \
    CONFIG.PCW_MIO_45_PULLUP {disabled} \
    CONFIG.PCW_MIO_45_SLEW {fast} \
-   CONFIG.PCW_MIO_46_DIRECTION {inout} \
+   CONFIG.PCW_MIO_46_DIRECTION {in} \
    CONFIG.PCW_MIO_46_IOTYPE {LVCMOS 1.8V} \
    CONFIG.PCW_MIO_46_PULLUP {disabled} \
    CONFIG.PCW_MIO_46_SLEW {slow} \
-   CONFIG.PCW_MIO_47_DIRECTION {inout} \
+   CONFIG.PCW_MIO_47_DIRECTION {in} \
    CONFIG.PCW_MIO_47_IOTYPE {LVCMOS 1.8V} \
    CONFIG.PCW_MIO_47_PULLUP {disabled} \
    CONFIG.PCW_MIO_47_SLEW {slow} \
@@ -596,9 +628,9 @@ proc create_root_design { parentCell } {
    CONFIG.PCW_MIO_9_SLEW {slow} \
    CONFIG.PCW_MIO_TREE_PERIPHERALS {GPIO#Quad SPI Flash#Quad SPI Flash#Quad SPI Flash#Quad SPI Flash#Quad SPI\
 Flash#Quad SPI\
-Flash#GPIO#GPIO#GPIO#GPIO#GPIO#GPIO#GPIO#GPIO#GPIO#GPIO#GPIO#GPIO#GPIO#GPIO#GPIO#GPIO#GPIO#GPIO#GPIO#GPIO#GPIO#GPIO#GPIO#GPIO#GPIO#GPIO#GPIO#GPIO#GPIO#GPIO#GPIO#GPIO#GPIO#GPIO#GPIO#GPIO#GPIO#GPIO#GPIO#GPIO#GPIO#UART\
-1#UART 1#GPIO#GPIO#GPIO#GPIO}\
-   CONFIG.PCW_MIO_TREE_SIGNALS {gpio[0]#qspi0_ss_b#qspi0_io[0]#qspi0_io[1]#qspi0_io[2]#qspi0_io[3]/HOLD_B#qspi0_sclk#gpio[7]#gpio[8]#gpio[9]#gpio[10]#gpio[11]#gpio[12]#gpio[13]#gpio[14]#gpio[15]#gpio[16]#gpio[17]#gpio[18]#gpio[19]#gpio[20]#gpio[21]#gpio[22]#gpio[23]#gpio[24]#gpio[25]#gpio[26]#gpio[27]#gpio[28]#gpio[29]#gpio[30]#gpio[31]#gpio[32]#gpio[33]#gpio[34]#gpio[35]#gpio[36]#gpio[37]#gpio[38]#gpio[39]#gpio[40]#gpio[41]#gpio[42]#gpio[43]#gpio[44]#gpio[45]#gpio[46]#gpio[47]#tx#rx#gpio[50]#gpio[51]#gpio[52]#gpio[53]}\
+Flash#GPIO#GPIO#GPIO#GPIO#GPIO#GPIO#GPIO#GPIO#GPIO#GPIO#GPIO#GPIO#GPIO#GPIO#GPIO#GPIO#GPIO#GPIO#GPIO#GPIO#GPIO#GPIO#GPIO#GPIO#GPIO#GPIO#GPIO#GPIO#GPIO#GPIO#GPIO#GPIO#GPIO#SD\
+0#SD 0#SD 0#SD 0#SD 0#SD 0#SD 0#SD 0#UART 1#UART 1#GPIO#GPIO#GPIO#GPIO}\
+   CONFIG.PCW_MIO_TREE_SIGNALS {gpio[0]#qspi0_ss_b#qspi0_io[0]#qspi0_io[1]#qspi0_io[2]#qspi0_io[3]/HOLD_B#qspi0_sclk#gpio[7]#gpio[8]#gpio[9]#gpio[10]#gpio[11]#gpio[12]#gpio[13]#gpio[14]#gpio[15]#gpio[16]#gpio[17]#gpio[18]#gpio[19]#gpio[20]#gpio[21]#gpio[22]#gpio[23]#gpio[24]#gpio[25]#gpio[26]#gpio[27]#gpio[28]#gpio[29]#gpio[30]#gpio[31]#gpio[32]#gpio[33]#gpio[34]#gpio[35]#gpio[36]#gpio[37]#gpio[38]#gpio[39]#clk#cmd#data[0]#data[1]#data[2]#data[3]#wp#cd#tx#rx#gpio[50]#gpio[51]#gpio[52]#gpio[53]}\
    CONFIG.PCW_NAND_GRP_D8_ENABLE {0} \
    CONFIG.PCW_NAND_PERIPHERAL_ENABLE {0} \
    CONFIG.PCW_NOR_GRP_A25_ENABLE {0} \
@@ -621,19 +653,22 @@ Flash#GPIO#GPIO#GPIO#GPIO#GPIO#GPIO#GPIO#GPIO#GPIO#GPIO#GPIO#GPIO#GPIO#GPIO#GPIO
    CONFIG.PCW_QSPI_PERIPHERAL_ENABLE {1} \
    CONFIG.PCW_QSPI_PERIPHERAL_FREQMHZ {200} \
    CONFIG.PCW_QSPI_QSPI_IO {MIO 1 .. 6} \
-   CONFIG.PCW_SD0_GRP_CD_ENABLE {0} \
-   CONFIG.PCW_SD0_GRP_CD_IO {<Select>} \
+   CONFIG.PCW_SD0_GRP_CD_ENABLE {1} \
+   CONFIG.PCW_SD0_GRP_CD_IO {MIO 47} \
    CONFIG.PCW_SD0_GRP_POW_ENABLE {0} \
-   CONFIG.PCW_SD0_GRP_WP_ENABLE {0} \
-   CONFIG.PCW_SD0_GRP_WP_IO {<Select>} \
-   CONFIG.PCW_SD0_PERIPHERAL_ENABLE {0} \
-   CONFIG.PCW_SD0_SD0_IO {<Select>} \
-   CONFIG.PCW_SDIO_PERIPHERAL_DIVISOR0 {1} \
-   CONFIG.PCW_SDIO_PERIPHERAL_FREQMHZ {100} \
-   CONFIG.PCW_SDIO_PERIPHERAL_VALID {0} \
+   CONFIG.PCW_SD0_GRP_WP_ENABLE {1} \
+   CONFIG.PCW_SD0_GRP_WP_IO {MIO 46} \
+   CONFIG.PCW_SD0_PERIPHERAL_ENABLE {1} \
+   CONFIG.PCW_SD0_SD0_IO {MIO 40 .. 45} \
+   CONFIG.PCW_SDIO_PERIPHERAL_DIVISOR0 {32} \
+   CONFIG.PCW_SDIO_PERIPHERAL_FREQMHZ {50} \
+   CONFIG.PCW_SDIO_PERIPHERAL_VALID {1} \
    CONFIG.PCW_SINGLE_QSPI_DATA_MODE {x4} \
    CONFIG.PCW_SMC_PERIPHERAL_DIVISOR0 {1} \
    CONFIG.PCW_SPI_PERIPHERAL_DIVISOR0 {1} \
+   CONFIG.PCW_S_AXI_HP0_DATA_WIDTH {64} \
+   CONFIG.PCW_S_AXI_HP1_DATA_WIDTH {64} \
+   CONFIG.PCW_S_AXI_HP2_DATA_WIDTH {64} \
    CONFIG.PCW_TPIU_PERIPHERAL_DIVISOR0 {1} \
    CONFIG.PCW_TTC0_CLK0_PERIPHERAL_FREQMHZ {133.333333} \
    CONFIG.PCW_TTC0_CLK1_PERIPHERAL_FREQMHZ {133.333333} \
@@ -684,18 +719,35 @@ Flash#GPIO#GPIO#GPIO#GPIO#GPIO#GPIO#GPIO#GPIO#GPIO#GPIO#GPIO#GPIO#GPIO#GPIO#GPIO
    CONFIG.PCW_USB1_RESET_ENABLE {0} \
    CONFIG.PCW_USB_RESET_ENABLE {1} \
    CONFIG.PCW_USB_RESET_SELECT {<Select>} \
+   CONFIG.PCW_USE_S_AXI_HP0 {1} \
+   CONFIG.PCW_USE_S_AXI_HP1 {1} \
+   CONFIG.PCW_USE_S_AXI_HP2 {1} \
    CONFIG.preset {ZedBoard} \
  ] $processing_system7_0
 
   # Create instance: ps7_0_axi_periph, and set properties
   set ps7_0_axi_periph [ create_bd_cell -type ip -vlnv xilinx.com:ip:axi_interconnect ps7_0_axi_periph ]
   set_property -dict [ list \
-   CONFIG.NUM_MI {3} \
+   CONFIG.NUM_MI {2} \
  ] $ps7_0_axi_periph
+
+  # Create instance: rst_pix, and set properties
+  set rst_pix [ create_bd_cell -type ip -vlnv xilinx.com:ip:proc_sys_reset rst_pix ]
 
   # Create instance: rst_ps7_0_100M, and set properties
   set rst_ps7_0_100M [ create_bd_cell -type ip -vlnv xilinx.com:ip:proc_sys_reset rst_ps7_0_100M ]
 
+  # Create instance: scaler_0, and set properties
+  set block_name indexed_scaler
+  set block_cell_name scaler_0
+  if { [catch {set scaler_0 [create_bd_cell -type module -reference $block_name $block_cell_name] } errmsg] } {
+     catch {common::send_gid_msg -ssname BD::TCL -id 2095 -severity "ERROR" "Unable to add referenced block <$block_name>. Please add the files for ${block_name}'s definition into the project."}
+     return 1
+   } elseif { $scaler_0 eq "" } {
+     catch {common::send_gid_msg -ssname BD::TCL -id 2096 -severity "ERROR" "Unable to referenced block <$block_name>. Please add the files for ${block_name}'s definition into the project."}
+     return 1
+   }
+  
   # Create instance: slice_en, and set properties
   set slice_en [ create_bd_cell -type ip -vlnv xilinx.com:ip:xlslice slice_en ]
   set_property -dict [ list \
@@ -714,45 +766,95 @@ Flash#GPIO#GPIO#GPIO#GPIO#GPIO#GPIO#GPIO#GPIO#GPIO#GPIO#GPIO#GPIO#GPIO#GPIO#GPIO
    CONFIG.DOUT_WIDTH {1} \
  ] $slice_rst
 
-  # Create instance: system_ila_0, and set properties
-  set system_ila_0 [ create_bd_cell -type ip -vlnv xilinx.com:ip:system_ila system_ila_0 ]
+  # Create instance: vdma_0, and set properties
+  set vdma_0 [ create_bd_cell -type ip -vlnv xilinx.com:ip:axi_vdma vdma_0 ]
   set_property -dict [ list \
-   CONFIG.C_MON_TYPE {MIX} \
-   CONFIG.C_NUM_MONITOR_SLOTS {1} \
-   CONFIG.C_NUM_OF_PROBES {1} \
-   CONFIG.C_PROBE0_TYPE {0} \
-   CONFIG.C_SLOT_0_INTF_TYPE {xilinx.com:interface:bram_rtl:1.0} \
-   CONFIG.C_SLOT_0_TYPE {0} \
- ] $system_ila_0
+   CONFIG.c_include_mm2s {1} \
+   CONFIG.c_include_s2mm {0} \
+   CONFIG.c_m_axi_mm2s_data_width {64} \
+   CONFIG.c_m_axis_mm2s_tdata_width {8} \
+   CONFIG.c_mm2s_linebuffer_depth {1024} \
+   CONFIG.c_mm2s_max_burst_length {16} \
+   CONFIG.c_num_fstores {1} \
+   CONFIG.c_use_mm2s_fsync {0} \
+ ] $vdma_0
+
+  # Create instance: vdma_xbar, and set properties
+  set vdma_xbar [ create_bd_cell -type ip -vlnv xilinx.com:ip:axi_interconnect vdma_xbar ]
+  set_property -dict [ list \
+   CONFIG.NUM_MI {1} \
+   CONFIG.NUM_SI {1} \
+ ] $vdma_xbar
+
+  # Create instance: vid_out_0, and set properties
+  set vid_out_0 [ create_bd_cell -type ip -vlnv xilinx.com:ip:v_axi4s_vid_out vid_out_0 ]
+  set_property -dict [ list \
+   CONFIG.C_HAS_ASYNC_CLK {1} \
+ ] $vid_out_0
+
+  # Create instance: vtc_0, and set properties
+  set vtc_0 [ create_bd_cell -type ip -vlnv xilinx.com:ip:v_tc vtc_0 ]
+  set_property -dict [ list \
+   CONFIG.GEN_HSYNC_POLARITY {Low} \
+   CONFIG.GEN_VSYNC_POLARITY {Low} \
+   CONFIG.HAS_AXI4_LITE {false} \
+   CONFIG.VIDEO_MODE {480p} \
+   CONFIG.enable_detection {false} \
+ ] $vtc_0
 
   # Create interface connections
-  connect_bd_intf_net -intf_net ChrisPU_wrapper_0_DMEM [get_bd_intf_pins ChrisPU_wrapper_0/DMEM] [get_bd_intf_pins blk_mem_gen_0/BRAM_PORTB]
-connect_bd_intf_net -intf_net [get_bd_intf_nets ChrisPU_wrapper_0_DMEM] [get_bd_intf_pins blk_mem_gen_0/BRAM_PORTB] [get_bd_intf_pins system_ila_0/SLOT_0_BRAM]
-  set_property HDL_ATTRIBUTE.DEBUG {true} [get_bd_intf_nets ChrisPU_wrapper_0_DMEM]
-  connect_bd_intf_net -intf_net ChrisPU_wrapper_0_IMEM [get_bd_intf_pins ChrisPU_wrapper_0/IMEM] [get_bd_intf_pins Instruction_memory/BRAM_PORTB]
-  connect_bd_intf_net -intf_net axi_bram_ctrl_0_BRAM_PORTA [get_bd_intf_pins Instruction_memory/BRAM_PORTA] [get_bd_intf_pins axi_bram_ctrl_0/BRAM_PORTA]
-  connect_bd_intf_net -intf_net axi_bram_ctrl_1_BRAM_PORTA [get_bd_intf_pins axi_bram_ctrl_1/BRAM_PORTA] [get_bd_intf_pins blk_mem_gen_0/BRAM_PORTA]
+  connect_bd_intf_net -intf_net ChrisPU_wrapper_0_M_AXI_D [get_bd_intf_pins ChrisPU_wrapper_0/M_AXI_D] [get_bd_intf_pins dmem_xbar/S00_AXI]
+  connect_bd_intf_net -intf_net ChrisPU_wrapper_0_M_AXI_I [get_bd_intf_pins ChrisPU_wrapper_0/M_AXI_I] [get_bd_intf_pins processing_system7_0/S_AXI_HP0]
+  connect_bd_intf_net -intf_net dmem_xbar_M00_AXI [get_bd_intf_pins dmem_xbar/M00_AXI] [get_bd_intf_pins processing_system7_0/S_AXI_HP1]
+  connect_bd_intf_net -intf_net dmem_xbar_M01_AXI [get_bd_intf_pins dmem_xbar/M01_AXI] [get_bd_intf_pins gpio_in/S_AXI]
+  connect_bd_intf_net -intf_net dmem_xbar_M02_AXI [get_bd_intf_pins dmem_xbar/M02_AXI] [get_bd_intf_pins gpio_led/S_AXI]
+  connect_bd_intf_net -intf_net dmem_xbar_M03_AXI [get_bd_intf_pins dmem_xbar/M03_AXI] [get_bd_intf_pins scaler_0/S_AXI]
   connect_bd_intf_net -intf_net processing_system7_0_DDR [get_bd_intf_ports DDR] [get_bd_intf_pins processing_system7_0/DDR]
   connect_bd_intf_net -intf_net processing_system7_0_FIXED_IO [get_bd_intf_ports FIXED_IO] [get_bd_intf_pins processing_system7_0/FIXED_IO]
+  connect_bd_intf_net -intf_net processing_system7_0_IIC_0 [get_bd_intf_ports IIC_0] [get_bd_intf_pins processing_system7_0/IIC_0]
   connect_bd_intf_net -intf_net processing_system7_0_M_AXI_GP0 [get_bd_intf_pins processing_system7_0/M_AXI_GP0] [get_bd_intf_pins ps7_0_axi_periph/S00_AXI]
   connect_bd_intf_net -intf_net ps7_0_axi_periph_M00_AXI [get_bd_intf_pins axi_gpio_0/S_AXI] [get_bd_intf_pins ps7_0_axi_periph/M00_AXI]
-  connect_bd_intf_net -intf_net ps7_0_axi_periph_M01_AXI [get_bd_intf_pins axi_bram_ctrl_0/S_AXI] [get_bd_intf_pins ps7_0_axi_periph/M01_AXI]
-  connect_bd_intf_net -intf_net ps7_0_axi_periph_M02_AXI [get_bd_intf_pins axi_bram_ctrl_1/S_AXI] [get_bd_intf_pins ps7_0_axi_periph/M02_AXI]
+  connect_bd_intf_net -intf_net ps7_0_axi_periph_M01_AXI [get_bd_intf_pins ps7_0_axi_periph/M01_AXI] [get_bd_intf_pins vdma_0/S_AXI_LITE]
+  connect_bd_intf_net -intf_net scaler_0_M_AXIS [get_bd_intf_pins scaler_0/M_AXIS] [get_bd_intf_pins vid_out_0/video_in]
+  connect_bd_intf_net -intf_net vdma_0_M_AXIS_MM2S [get_bd_intf_pins scaler_0/S_AXIS] [get_bd_intf_pins vdma_0/M_AXIS_MM2S]
+  connect_bd_intf_net -intf_net vdma_0_M_AXI_MM2S [get_bd_intf_pins vdma_0/M_AXI_MM2S] [get_bd_intf_pins vdma_xbar/S00_AXI]
+  connect_bd_intf_net -intf_net vdma_xbar_M00_AXI [get_bd_intf_pins processing_system7_0/S_AXI_HP2] [get_bd_intf_pins vdma_xbar/M00_AXI]
+  connect_bd_intf_net -intf_net vtc_0_vtiming_out [get_bd_intf_pins vid_out_0/vtiming_in] [get_bd_intf_pins vtc_0/vtiming_out]
 
   # Create port connections
-  connect_bd_net -net ChrisPU_wrapper_0_done_flag [get_bd_pins ChrisPU_wrapper_0/done_flag] [get_bd_pins axi_gpio_0/gpio2_io_i] [get_bd_pins system_ila_0/probe0]
-  set_property HDL_ATTRIBUTE.DEBUG {true} [get_bd_nets ChrisPU_wrapper_0_done_flag]
+  connect_bd_net -net ChrisPU_wrapper_0_status [get_bd_pins ChrisPU_wrapper_0/status] [get_bd_pins axi_gpio_0/gpio2_io_i]
   connect_bd_net -net axi_gpio_0_gpio_io_o [get_bd_pins axi_gpio_0/gpio_io_o] [get_bd_pins slice_en/Din] [get_bd_pins slice_rst/Din]
-  connect_bd_net -net processing_system7_0_FCLK_CLK0 [get_bd_pins ChrisPU_wrapper_0/clk] [get_bd_pins Instruction_memory/clkb] [get_bd_pins axi_bram_ctrl_0/s_axi_aclk] [get_bd_pins axi_bram_ctrl_1/s_axi_aclk] [get_bd_pins axi_gpio_0/s_axi_aclk] [get_bd_pins blk_mem_gen_0/clkb] [get_bd_pins processing_system7_0/FCLK_CLK0] [get_bd_pins processing_system7_0/M_AXI_GP0_ACLK] [get_bd_pins ps7_0_axi_periph/ACLK] [get_bd_pins ps7_0_axi_periph/M00_ACLK] [get_bd_pins ps7_0_axi_periph/M01_ACLK] [get_bd_pins ps7_0_axi_periph/M02_ACLK] [get_bd_pins ps7_0_axi_periph/S00_ACLK] [get_bd_pins rst_ps7_0_100M/slowest_sync_clk] [get_bd_pins system_ila_0/SLOT_0_BRAM_clk] [get_bd_pins system_ila_0/clk]
-  connect_bd_net -net processing_system7_0_FCLK_RESET0_N [get_bd_pins processing_system7_0/FCLK_RESET0_N] [get_bd_pins rst_ps7_0_100M/ext_reset_in]
-  connect_bd_net -net rst_ps7_0_100M_peripheral_aresetn [get_bd_pins axi_bram_ctrl_0/s_axi_aresetn] [get_bd_pins axi_bram_ctrl_1/s_axi_aresetn] [get_bd_pins ps7_0_axi_periph/ARESETN] [get_bd_pins ps7_0_axi_periph/M00_ARESETN] [get_bd_pins ps7_0_axi_periph/M01_ARESETN] [get_bd_pins ps7_0_axi_periph/M02_ARESETN] [get_bd_pins ps7_0_axi_periph/S00_ARESETN] [get_bd_pins rst_ps7_0_100M/peripheral_aresetn]
+  connect_bd_net -net btn_in [get_bd_ports btn] [get_bd_pins gpio_in/gpio_io_i]
+  connect_bd_net -net hdmi_out_hd_clk [get_bd_ports hd_clk] [get_bd_pins hdmi_out/hd_clk]
+  connect_bd_net -net hdmi_out_hd_data [get_bd_ports hd_d] [get_bd_pins hdmi_out/hd_data]
+  connect_bd_net -net hdmi_out_hd_de [get_bd_ports hd_de] [get_bd_pins hdmi_out/hd_de]
+  connect_bd_net -net hdmi_out_hd_hsync [get_bd_ports hd_hsync] [get_bd_pins hdmi_out/hd_hsync]
+  connect_bd_net -net hdmi_out_hd_vsync [get_bd_ports hd_vsync] [get_bd_pins hdmi_out/hd_vsync]
+  connect_bd_net -net led_out [get_bd_ports led] [get_bd_pins gpio_led/gpio_io_o]
+  connect_bd_net -net pix_clk_gen_clk_out1 [get_bd_pins hdmi_out/pix_clk] [get_bd_pins pix_clk_gen/clk_out1] [get_bd_pins rst_pix/slowest_sync_clk] [get_bd_pins vid_out_0/vid_io_out_clk] [get_bd_pins vtc_0/clk]
+  connect_bd_net -net pix_clk_gen_locked [get_bd_pins pix_clk_gen/locked] [get_bd_pins rst_pix/dcm_locked]
+  connect_bd_net -net processing_system7_0_FCLK_CLK0 [get_bd_pins ChrisPU_wrapper_0/clk] [get_bd_pins axi_gpio_0/s_axi_aclk] [get_bd_pins dmem_xbar/ACLK] [get_bd_pins dmem_xbar/M00_ACLK] [get_bd_pins dmem_xbar/M01_ACLK] [get_bd_pins dmem_xbar/M02_ACLK] [get_bd_pins dmem_xbar/M03_ACLK] [get_bd_pins dmem_xbar/S00_ACLK] [get_bd_pins gpio_in/s_axi_aclk] [get_bd_pins gpio_led/s_axi_aclk] [get_bd_pins pix_clk_gen/clk_in1] [get_bd_pins processing_system7_0/FCLK_CLK0] [get_bd_pins processing_system7_0/M_AXI_GP0_ACLK] [get_bd_pins processing_system7_0/S_AXI_HP0_ACLK] [get_bd_pins processing_system7_0/S_AXI_HP1_ACLK] [get_bd_pins processing_system7_0/S_AXI_HP2_ACLK] [get_bd_pins ps7_0_axi_periph/ACLK] [get_bd_pins ps7_0_axi_periph/M00_ACLK] [get_bd_pins ps7_0_axi_periph/M01_ACLK] [get_bd_pins ps7_0_axi_periph/S00_ACLK] [get_bd_pins rst_ps7_0_100M/slowest_sync_clk] [get_bd_pins scaler_0/aclk] [get_bd_pins vdma_0/m_axi_mm2s_aclk] [get_bd_pins vdma_0/m_axis_mm2s_aclk] [get_bd_pins vdma_0/s_axi_lite_aclk] [get_bd_pins vdma_xbar/ACLK] [get_bd_pins vdma_xbar/M00_ACLK] [get_bd_pins vdma_xbar/S00_ACLK] [get_bd_pins vid_out_0/aclk]
+  connect_bd_net -net processing_system7_0_FCLK_RESET0_N [get_bd_pins processing_system7_0/FCLK_RESET0_N] [get_bd_pins rst_pix/ext_reset_in] [get_bd_pins rst_ps7_0_100M/ext_reset_in]
+  connect_bd_net -net rst_pix_peripheral_aresetn [get_bd_pins rst_pix/peripheral_aresetn] [get_bd_pins vtc_0/resetn]
+  connect_bd_net -net rst_ps7_0_100M_peripheral_aresetn [get_bd_pins axi_gpio_0/s_axi_aresetn] [get_bd_pins dmem_xbar/ARESETN] [get_bd_pins dmem_xbar/M00_ARESETN] [get_bd_pins dmem_xbar/M01_ARESETN] [get_bd_pins dmem_xbar/M02_ARESETN] [get_bd_pins dmem_xbar/M03_ARESETN] [get_bd_pins dmem_xbar/S00_ARESETN] [get_bd_pins gpio_in/s_axi_aresetn] [get_bd_pins gpio_led/s_axi_aresetn] [get_bd_pins ps7_0_axi_periph/ARESETN] [get_bd_pins ps7_0_axi_periph/M00_ARESETN] [get_bd_pins ps7_0_axi_periph/M01_ARESETN] [get_bd_pins ps7_0_axi_periph/S00_ARESETN] [get_bd_pins rst_ps7_0_100M/peripheral_aresetn] [get_bd_pins scaler_0/aresetn] [get_bd_pins vdma_0/axi_resetn] [get_bd_pins vdma_xbar/ARESETN] [get_bd_pins vdma_xbar/M00_ARESETN] [get_bd_pins vdma_xbar/S00_ARESETN] [get_bd_pins vid_out_0/aresetn]
   connect_bd_net -net slice_en_Dout [get_bd_pins ChrisPU_wrapper_0/en] [get_bd_pins slice_en/Dout]
   connect_bd_net -net slice_rst_Dout [get_bd_pins ChrisPU_wrapper_0/rst] [get_bd_pins slice_rst/Dout]
+  connect_bd_net -net sw_in [get_bd_ports sw] [get_bd_pins gpio_in/gpio2_io_i]
+  connect_bd_net -net vid_out_data [get_bd_pins hdmi_out/rgb] [get_bd_pins vid_out_0/vid_data]
+  connect_bd_net -net vid_out_de [get_bd_pins hdmi_out/de] [get_bd_pins vid_out_0/vid_active_video]
+  connect_bd_net -net vid_out_hsync [get_bd_pins hdmi_out/hsync] [get_bd_pins vid_out_0/vid_hsync]
+  connect_bd_net -net vid_out_vsync [get_bd_pins hdmi_out/vsync] [get_bd_pins vid_out_0/vid_vsync]
+  connect_bd_net -net vid_out_vtg_ce [get_bd_pins vid_out_0/vtg_ce] [get_bd_pins vtc_0/gen_clken]
 
   # Create address segments
-  assign_bd_address -offset 0x40000000 -range 0x00002000 -target_address_space [get_bd_addr_spaces processing_system7_0/Data] [get_bd_addr_segs axi_bram_ctrl_0/S_AXI/Mem0] -force
-  assign_bd_address -offset 0x42000000 -range 0x00002000 -target_address_space [get_bd_addr_spaces processing_system7_0/Data] [get_bd_addr_segs axi_bram_ctrl_1/S_AXI/Mem0] -force
+  assign_bd_address -offset 0x40000000 -range 0x00010000 -target_address_space [get_bd_addr_spaces ChrisPU_wrapper_0/M_AXI_D] [get_bd_addr_segs gpio_in/S_AXI/Reg] -force
+  assign_bd_address -offset 0x40010000 -range 0x00010000 -target_address_space [get_bd_addr_spaces ChrisPU_wrapper_0/M_AXI_D] [get_bd_addr_segs gpio_led/S_AXI/Reg] -force
+  assign_bd_address -offset 0x00000000 -range 0x20000000 -target_address_space [get_bd_addr_spaces ChrisPU_wrapper_0/M_AXI_I] [get_bd_addr_segs processing_system7_0/S_AXI_HP0/HP0_DDR_LOWOCM] -force
+  assign_bd_address -offset 0x00000000 -range 0x20000000 -target_address_space [get_bd_addr_spaces ChrisPU_wrapper_0/M_AXI_D] [get_bd_addr_segs processing_system7_0/S_AXI_HP1/HP1_DDR_LOWOCM] -force
+  assign_bd_address -offset 0x40030000 -range 0x00001000 -target_address_space [get_bd_addr_spaces ChrisPU_wrapper_0/M_AXI_D] [get_bd_addr_segs scaler_0/S_AXI/reg0] -force
   assign_bd_address -offset 0x41200000 -range 0x00010000 -target_address_space [get_bd_addr_spaces processing_system7_0/Data] [get_bd_addr_segs axi_gpio_0/S_AXI/Reg] -force
+  assign_bd_address -offset 0x43000000 -range 0x00010000 -target_address_space [get_bd_addr_spaces processing_system7_0/Data] [get_bd_addr_segs vdma_0/S_AXI_LITE/Reg] -force
+  assign_bd_address -offset 0x00000000 -range 0x20000000 -target_address_space [get_bd_addr_spaces vdma_0/Data_MM2S] [get_bd_addr_segs processing_system7_0/S_AXI_HP2/HP2_DDR_LOWOCM] -force
 
 
   # Restore current instance

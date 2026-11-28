@@ -1,7 +1,7 @@
 import constants::*;
 
-// Issue: the int issue queue
-// memory queue (soon)
+// Issue: the int issue queue and the 
+// memory issue queues (load/STA + store data)
 module issue_unit (
     input  logic clk,
     input  logic rst,
@@ -14,9 +14,10 @@ module issue_unit (
 
     // Backpressure to Dispatch
     output logic [INT_ISSUE_PORTS-1:0] int_bank_free,
-    output logic                       memq_full,
+    output logic [ISSUE_CNT_W-1:0]     ldstaq_ready_count,
+    output logic [ISSUE_CNT_W-1:0]     stdq_ready_count,
 
-    // Wakeups, one per writeback port
+    // Wakeups
     input  wakeup_t [NUM_WB_PORTS-1:0] wakeup,
 
     // Branch Recovery
@@ -32,9 +33,11 @@ module issue_unit (
     output logic [INT_ISSUE_PORTS-1:0] iss_int_valid,
     output uop_t [INT_ISSUE_PORTS-1:0] iss_int_uop,
 
-    // To the LSU (AGEN and DGEN)
+    // To the LSU (AGEN)
     output logic                       iss_agen_valid,
     output uop_t                       iss_agen_uop,
+
+    // To the LSU (DGEN, data half of store)
     output logic                       iss_dgen_valid,
     output uop_t                       iss_dgen_uop
 );
@@ -56,5 +59,27 @@ module issue_unit (
 
         .issue_valid        (iss_int_valid),
         .issue_uop          (iss_int_uop)
+    );
+
+    mem_iq mem_iq_inst (
+        .clk                (clk),
+        .rst                (rst),
+        .rollback           (rollback),
+
+        .dis_valid          (dis_memq_en),
+        .dis_uop            (dis_memq_uop),
+
+        .ldstaq_ready_count (ldstaq_ready_count),
+        .stdq_ready_count   (stdq_ready_count),
+
+        .wakeup             (wakeup),
+
+        .brupdate           (brupdate),
+
+        .agu_valid          (iss_agen_valid),
+        .mem_uop            (iss_agen_uop),
+
+        .dgen_valid         (iss_dgen_valid),
+        .dgen_uop           (iss_dgen_uop)
     );
 endmodule

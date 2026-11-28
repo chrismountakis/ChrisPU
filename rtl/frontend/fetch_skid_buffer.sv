@@ -9,6 +9,7 @@ module fetch_skid_buffer (
     input  logic [ISSUE_WIDTH-1:0][INSTR_LEN-1:0] f_inst,
     input  logic [ADDR_LEN-1:0]                   f_pc,
     input  fetch_pred_t                           f_pred,
+    input  logic [ISSUE_WIDTH-1:0]                f_is_ret,
     input  logic                                  f_valid,
 
     output logic                                  skid_ready,
@@ -17,19 +18,20 @@ module fetch_skid_buffer (
     output logic [ISSUE_WIDTH-1:0][INSTR_LEN-1:0] d_inst,
     output logic [ADDR_LEN-1:0]                   d_pc,
     output fetch_pred_t                           d_pred,
+    output logic [ISSUE_WIDTH-1:0]                d_is_ret,
     output logic                                  skid_valid,
 
     input  logic q_ready  // From Decode combinational logic / dec_rename_q
 );
 
     // Pack inst1 + inst0 + pc + prediction
-    localparam DATA_WIDTH = FETCH_PORT_WIDTH + ADDR_LEN + $bits(fetch_pred_t);
+    localparam DATA_WIDTH = FETCH_PORT_WIDTH + ADDR_LEN + $bits(fetch_pred_t) + ISSUE_WIDTH;
 
     logic [DATA_WIDTH-1:0] i_data;
     logic [DATA_WIDTH-1:0] o_data;
 
-    assign i_data = {f_inst, f_pc, f_pred};
-    assign {d_inst, d_pc, d_pred} = o_data;
+    assign i_data = {f_inst, f_pc, f_pred, f_is_ret};
+    assign {d_inst, d_pc, d_pred, d_is_ret} = o_data;
 
     logic i_input_valid, o_input_ready;
     logic o_output_valid, i_output_ready;

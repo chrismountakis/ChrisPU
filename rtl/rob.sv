@@ -28,13 +28,17 @@ module rob (
     input  logic [NUM_WB_PORTS-1:0][ROB_ADDR_W-1:0] wb_idx,
     input  logic [NUM_WB_PORTS-1:0]                 wb_exc,
     input  logic [NUM_WB_PORTS-1:0][DATA_LEN-1:0]   wb_data,
-    input  logic [15:0]                             current_cycle, // test trace only
 
-    // LSU (not implemented)
-    input  logic                  lsu_clr_bsy_valid,
-    input  logic [ROB_ADDR_W-1:0] lsu_clr_bsy_idx,
+    // LSU
     input  logic                  lsu_clr_unsafe_valid,
     input  logic [ROB_ADDR_W-1:0] lsu_clr_unsafe_idx,
+
+    // STQ — stores have no destination register, so they're reported
+    // ready separately from the generic CDB/wb_valid ports above: a
+    // load and a store could both want to clear bsy on different
+    // entries the same cycle, so this needs its own port.
+    input  logic                  stq_clr_bsy_valid,
+    input  logic [ROB_ADDR_W-1:0] stq_clr_bsy_idx,
 
     // Branch Recovery
     input  brupdate_t brupdate,
@@ -44,8 +48,7 @@ module rob (
     output rob_uop_t [ISSUE_WIDTH-1:0]           com_uop,
     output logic [ISSUE_WIDTH-1:0]               com_exc,
     output logic                                 rollback,  // exception flush, a cycle after com_exc
-    output logic [ISSUE_WIDTH-1:0][DATA_LEN-1:0] com_result,
-    output logic [ISSUE_WIDTH-1:0][15:0]         com_exec_cycle
+    output logic [ISSUE_WIDTH-1:0][DATA_LEN-1:0] com_result
 );
 
     // Reorder Buffer
@@ -87,7 +90,6 @@ module rob (
 
             com_uop[w]        = rob[head_ptr[w]].rob_uop;
             com_result[w]     = rob[head_ptr[w]].result;
-            com_exec_cycle[w] = rob[head_ptr[w]].exec_cycle;
         end
     end
 
@@ -192,18 +194,19 @@ module rob (
                 if (wb_valid[i]) begin
                     rob[wb_idx[i]].bsy        <= 1'b0;
                     rob[wb_idx[i]].result     <= wb_data[i];
-                    rob[wb_idx[i]].exec_cycle <= current_cycle;
                     if (wb_exc[i])
                         rob[wb_idx[i]].exc <= 1'b1;
                 end
             end
 
             // LSU clears
-            if (lsu_clr_bsy_valid)
-                rob[lsu_clr_bsy_idx].bsy <= 1'b0;
-
             if (lsu_clr_unsafe_valid)
                 rob[lsu_clr_unsafe_idx].unsafe <= 1'b0;
+
+            // STQ clear — a store is ready to commit once addr+data
+            // are both known, independent of the LSU load-only port.
+            if (stq_clr_bsy_valid)
+                rob[stq_clr_bsy_idx].bsy <= 1'b0;
         end
     end
 endmodule

@@ -1,63 +1,28 @@
 # ChrisPU
 
-A 2-wide superscalar, out-of-order RISC-V core (RV32IM) written in SystemVerilog, running on a Zynq-7020 FPGA (ZedBoard) at 100 MHz.
+A 2-wide out-of-order RV32IM core with a small SoC, for the ZedBoard (Zynq-7020, 100 MHz). It boots from an SD card and shows a menu on HDMI.
 
-## Microarchitecture
+## Folders
 
-| | |
-| --- | --- |
-| Width | 2-wide fetch, decode, rename, dispatch and commit |
-| Branch prediction | gshare (8-bit global history, 256 counters) + 1024-entry direct-mapped BTB |
-| Renaming | RAT, free list and busy table over 64 physical registers; branch masks for up to 4 in-flight branches |
-| Issue | 16-entry integer issue queue, 2 issue ports |
-| Execution | 2 ALUs, branch unit, pipelined multiplier, iterative divider (2 quotient bits/cycle) |
-| Commit | 32-entry reorder buffer, misprediction recovery by rollback |
+| Folder | Contents |
+|---|---|
+| `rtl/` | the core, caches, BTBs, LSU, video scaler |
+| `bd/`, `xdc/` | Vivado block design and ZedBoard pin constraints |
+| `create_project.tcl` | creates the Vivado project (Vivado 2021.1) |
+| `fw/` | ARM boot firmware (reads the SD card, programs the FPGA, starts the core) |
+| `sw/` | programs for the core: menu, Doom, Pac-Man, Tetris, CoreMark, tests |
+| `sdcard/` | SD card layout (`boot.cfg`) and how to play |
+| `verif/` | verification against Spike |
 
-Design notes from the earlier single-issue version are in [`docs/ChrisPU_Out_Of_Order_core.pdf`](docs/ChrisPU_Out_Of_Order_core.pdf).
+## Build
 
-**Status:** the load/store unit is currently being integrated. Until then, programs run from instruction BRAM and commits are written to a trace BRAM that the Zynq PS reads back.
+1. `vivado -mode batch -source create_project.tcl`, then run synthesis and implementation.
+2. `cd fw && make image && make`, then `fw/make_boot.sh path/to/system_wrapper.bit` (writes `build/BOOT.BIN` and `build/system.bit.bin`).
+3. Build the programs with `sw/*/build_*.sh`. 
+   - CoreMark: `COREMARK_SRC=<EEMBC coremark source folder> sw/coremark/build_coremark.sh`
+   - Doom: `REF=<folder> sw/doom/build_doom.sh`, where `REF` holds `doomgeneric` (github.com/ozkl/doomgeneric), `doom1.wad` and the newlib headers of a RISC-V toolchain (details in `sw/doom/README.txt`)
+4. `fw/make_sdcard.sh` collects the card contents in `sdcard/out/`. Copy them to a FAT32 card (`sdcard/README.txt`), set the boot jumpers to SD and power the board.
 
-## Repository layout
+## Verification
 
-```
-rtl/                 CPU sources (one tree for simulation and synthesis)
-  frontend/          fetch, predecode, gshare + BTB
-  rename/            RAT, free list, busy table, branch masks
-  issue/             integer issue queue, issue unit
-  exu/               register read, ALU, MUL, DIV
-bd/system.tcl        Vivado block design: Zynq PS, BRAMs, AXI BRAM controllers, GPIO, ILA
-create_project.tcl   rebuilds the Vivado project
-tb/                  cocotb testbenches + Python golden model
-sw/                  riscv-tests build (submodule + bare-metal env), Zynq PS trace reader
-docs/                old design notes (single issue version)
-```
-
-## Build on the FPGA
-
-Tested with Vivado 2021.1.
-
-```
-vivado -mode batch -source create_project.tcl
-```
-
-or in the GUI: Tools > Run Tcl Script > `create_project.tcl`. This creates `ChrisPU_Soc/` in the repo root. Then run synthesis and implementation. Sources are referenced from `rtl/`.
-
-## Simulate
-
-Needs Verilator, cocotb and a RISC-V GCC (`riscv64-elf-gcc`).
-
-```
-git submodule update --init
-cd tb
-make        # 10 directed tests, checked against the golden model
-make isa    # official riscv-tests (rv32ui, rv32um)
-```
-
-## Test results
-
-- Directed tests: 10/10 pass (dependency chains, random branch mixes, MUL/DIV stress, JAL, FENCE, halt).
-- riscv-tests: all 38 integer, branch, jump, LUI/AUIPC and multiply/divide tests pass. The remaining load/store tests wait on the LSU.
-
-## Authors
-- **Christos Mountakis** (cmountakis at uth dot gr)
-- **Christos Tzefronis** (ctzefronis at uth dot gr)
+`make -C verif all-checks` (needs Verilator, Spike and a RISC-V GCC, see `verif/README.md`).

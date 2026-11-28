@@ -17,6 +17,8 @@ module int_exu_top (
     // From ROB
     input  logic                  rollback,
 
+    input  logic [63:0]           cycle_cnt,
+
     // To/From PRF (2 read ports per issue port)
     output logic [INT_ISSUE_PORTS-1:0][PRF_ADDR_LEN-1:0] prf_rs1_addr,
     output logic [INT_ISSUE_PORTS-1:0][PRF_ADDR_LEN-1:0] prf_rs2_addr,
@@ -47,6 +49,12 @@ module int_exu_top (
 
     // Divider occupied: the IQ holds the next divide
     output logic                  div_busy
+`ifdef RVFI
+    ,
+    // verification only: RRD-stage lanes that will execute, and their ROB index
+    output logic [INT_ISSUE_PORTS-1:0]                  rvfi_rrd_live,
+    output logic [INT_ISSUE_PORTS-1:0][ROB_ADDR_W-1:0]  rvfi_rrd_rob_idx
+`endif
 );
 
     // REGISTER READ
@@ -61,6 +69,7 @@ module int_exu_top (
         .clk                 (clk),
         .rst                 (rst),
         .rollback            (rollback),
+        .cycle_cnt           (cycle_cnt),
         .iss_valid           (iss_valid),
         .iss_uop             (iss_uop),
         .brupdate            (brupdate),
@@ -193,4 +202,12 @@ module int_exu_top (
     assign div_busy = div_unit_busy
                    || (rrd_valid[DIV_PORT] && rrd_uop[DIV_PORT].fu_code[FC_DIV])
                    || (exe_valid[DIV_PORT] && exe_uop[DIV_PORT].fu_code[FC_DIV]);
+
+`ifdef RVFI
+    // same survival condition as exe_valid
+    for (genvar p = 0; p < INT_ISSUE_PORTS; p++) begin : g_rvfi_probe
+        assign rvfi_rrd_live[p]    = rrd_valid[p] && !br_killed(rrd_uop[p].br_mask, brupdate) && !rollback;
+        assign rvfi_rrd_rob_idx[p] = rrd_uop[p].rob_idx;
+    end
+`endif
 endmodule

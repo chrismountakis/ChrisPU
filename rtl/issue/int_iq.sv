@@ -41,13 +41,6 @@ module int_iq (
     logic [INT_ISSUE_PORTS-1:0][BANK_SIZE-1:0] ready;
     logic [INT_ISSUE_PORTS-1:0][BANK_SIZE-1:0] grant; // one-hot: oldest ready entry
 
-    function automatic logic woken(input wakeup_t [NUM_WB_PORTS-1:0] wakeups,
-                                   input logic [PRF_ADDR_LEN-1:0]    preg);
-        woken = 1'b0;
-        for (int p = 0; p < NUM_WB_PORTS; p++)
-            if (wakeups[p].valid && wakeups[p].prd == preg) woken = 1'b1;
-    endfunction
-
     always_comb begin
         for (int b = 0; b < INT_ISSUE_PORTS; b++) begin
             // Allocate first free slot in bank
@@ -87,44 +80,46 @@ module int_iq (
 
     always_comb begin
         for (int b = 0; b < INT_ISSUE_PORTS; b++) begin
-            // Invalidate issued and speculative entries
-            next_valid[b] = valid[b] & ~grant[b];
+            logic dis_p1_busy, dis_p2_busy;
 
+            // Invalidate issued entries
+            next_valid[b] = valid[b] & ~grant[b];
+            next_age[b]   = age[b];
+
+            // Branch mispredict clear or dispatch allocation
             if (brupdate.mispredict) begin
                 for (int i = 0; i < BANK_SIZE; i++) begin
-                    if (queue[b][i].br_mask[brupdate.tag]) begin
+                    if (queue[b][i].br_mask[brupdate.tag])
                         next_valid[b][i] = 1'b0;
-                    end
                 end
-            end
-
-            // New entry is younger than everything still waiting. Nothing allocates on a
-            // mispredict: anything dispatching now was renamed after the branch
-            next_age[b] = age[b];
-            if (!brupdate.mispredict) begin
+            end else begin
                 for (int i = 0; i < BANK_SIZE; i++) begin
                     if (alloc[b][i]) begin
-                        next_age[b][i]  = next_valid[b];
+                        next_age[b][i]   = next_valid[b];
                         next_valid[b][i] = 1'b1;
-
-                        for (int j = 0; j < BANK_SIZE; j++) begin
+                        for (int j = 0; j < BANK_SIZE; j++)
                             next_age[b][j][i] = 1'b0;
-                        end
                     end
                 end
             end
 
-            // Write the dispatched uop or keep the existing one
+            // Write the dispatched uop or keep the existing one. The wakeup compares run on both
+            // candidates in parallel, so the alloc select is the last mux before the flop
+            dis_p1_busy = dis_uop[b].prs1_busy && !woken(wakeup, dis_uop[b].prs1);
+            dis_p2_busy = dis_uop[b].prs2_busy && !woken(wakeup, dis_uop[b].prs2);
+
             for (int i = 0; i < BANK_SIZE; i++) begin
                 if (alloc[b][i]) begin
-                    next_queue[b][i] = dis_uop[b];
+                    next_queue[b][i]           = dis_uop[b];
+                    next_queue[b][i].prs1_busy = dis_p1_busy;
+                    next_queue[b][i].prs2_busy = dis_p2_busy;
                 end else begin
-                    next_queue[b][i] = queue[b][i];
+                    next_queue[b][i]           = queue[b][i];
+                    next_queue[b][i].prs1_busy = queue[b][i].prs1_busy && !woken(wakeup, queue[b][i].prs1);
+                    next_queue[b][i].prs2_busy = queue[b][i].prs2_busy && !woken(wakeup, queue[b][i].prs2);
                 end
-
-                if (woken(wakeup, next_queue[b][i].prs1)) next_queue[b][i].prs1_busy = 1'b0;
-                if (woken(wakeup, next_queue[b][i].prs2)) next_queue[b][i].prs2_busy = 1'b0;
-                if (brupdate.valid) next_queue[b][i].br_mask[brupdate.tag] = 1'b0;
+                if (brupdate.valid) 
+                    next_queue[b][i].br_mask[brupdate.tag] = 1'b0;
             end
         end
     end
@@ -133,14 +128,13 @@ module int_iq (
     always_ff @(posedge clk) begin
         if (rst || rollback) begin
             valid         <= '0;
-            age           <= '0;
             bank_has_free <= '1;
         end else begin
             valid <= next_valid;
-            age   <= next_age;
             for (int b = 0; b < INT_ISSUE_PORTS; b++)
                 bank_has_free[b] <= |(~next_valid[b]);
         end
+        age   <= next_age;
         queue <= next_queue;
     end
 endmodule

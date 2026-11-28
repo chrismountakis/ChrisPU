@@ -18,6 +18,9 @@ module rrd #(
     // From ROB
     input  logic                  rollback,
 
+    // Cycle counter (read by rdcycle / rdtime)
+    input  logic [63:0]           cycle_cnt,
+
     // To/From PRF
     output logic [NUM_LANES-1:0][PRF_ADDR_LEN-1:0] prf_rs1_addr,
     output logic [NUM_LANES-1:0][PRF_ADDR_LEN-1:0] prf_rs2_addr,
@@ -54,7 +57,11 @@ module rrd #(
                 exe_valid[p] <= rrd_valid[p] && !br_killed(rrd_uop[p].br_mask, brupdate);
 
             exe_uop[p]  <= rrd_uop[p];
-            exe_op_a[p] <= rrd_uop[p].sel_opa_pc  ? rrd_uop[p].pc  : prf_rs1_data[p];
+            case (rrd_uop[p].sel_opa_csr)
+                2'd1:    exe_op_a[p] <= cycle_cnt[31:0];
+                2'd2:    exe_op_a[p] <= cycle_cnt[63:32];
+                default: exe_op_a[p] <= rrd_uop[p].sel_opa_pc ? rrd_uop[p].pc : prf_rs1_data[p];
+            endcase
             exe_op_b[p] <= rrd_uop[p].sel_opb_imm ? rrd_uop[p].imm : prf_rs2_data[p];
             if (brupdate.valid)
                 exe_uop[p].br_mask[brupdate.tag] <= 1'b0;

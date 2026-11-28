@@ -1,3 +1,12 @@
+.DS_Store
+__pycache__/
+build/
+ChrisPU_Soc/
+sdcard/out/
+fw/*.elf
+fw/fw.map
+verif/third_party
+sw/pacman/pacman_board.c
 # Vivado build and log files
 *.jou
 *.log
@@ -14,13 +23,10 @@
 *.sim/
 *.xpr
 *.bd
-.DS_Store
 # Generated Vivado project
-ChrisPU_Soc/
 # Simulation
 sim_build/
 results.xml
-__pycache__/
 *.fst
 # riscv-tests build output
 sw/build/

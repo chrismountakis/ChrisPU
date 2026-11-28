@@ -1,0 +1,6 @@
+pacman.c in this folder is the Pac-Man clone "pacman.c" by Andre Weissflog, MIT license (LICENSE), taken unchanged from
+https://github.com/floooh/pacman.c  (commit ccfc0e8411811324dd4533a43f171bf3af031339).
+It embeds the arcade machine's tile, sprite, colour and sound data (the author says "taken directly from embedded arcade machine
+ROM dumps"): those are Namco's. They are not ours to publish, so keep this folder out of any public repository.
+../make_port.py cuts the parts that need the sokol libraries (window, GPU renderer, audio output) out of it and puts our software
+renderer in, giving ../pacman_board.c. The gameplay code and the data are used as they are.
