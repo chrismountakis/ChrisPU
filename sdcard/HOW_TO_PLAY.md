@@ -52,21 +52,6 @@ A Tetris written for this board: coloured pieces, next piece, ghost piece, scori
 - **Lock delay:** a piece resting on something locks after half a second, and moving or rotating it gives it a little more time (up to 15 times).
 - **Game over:** when a new piece has no room. BTNC returns to the title screen.
 
-## Pac-Man
-
-The arcade game, running from a C version of it that keeps the arcade's own graphics, colours and rules. No sound.
-
-- **Start:** on the title screen press any button (or flip any switch). No coin is needed, although the screen says "CREDIT 0".
-- **Controls:** BTNU, BTND, BTNL and BTNR steer. Pac-Man turns at the next corner once you have pressed a direction, as in the arcade.
-- **Goal:** eat all the dots, avoid the four ghosts, eat an energizer (the big dots) to turn the ghosts blue and eat them, and
-  catch the bonus fruit under the ghost house. You have 3 lives.
-- **Differences from the arcade:** the author left out the intro chase cartoon and the short cartoons between levels, and the
-  extra difficulty of later levels (faster ghosts and so on) is only partly there.
-- **Picture size:** the arcade screen is 224x288 pixels and this is shown at its real size, so it is smaller on the TV than the other games.
-- **Speed check:** every 5 seconds the game prints a line on the serial port; it should say `600 tenths of frames/s` (60.0 fps).
-  If it says less, the game runs slower than the arcade.
-- Back to the menu: a PS push button.
-
 ## Doom
 
 | Action | Control |
@@ -96,4 +81,4 @@ press a PS push button to return to the menu.
 
 - **Blank screen:** check that the HDMI plug is pushed in all the way, then press PS-RST. The firmware prints what it is doing on the serial port (`screen /dev/cu.usbmodemXXXX 230400`).
 - **Buttons ignore you in the menu:** make sure the card has the newest `menu/menu.bin` (see `sdcard/README.txt` for the copy command). An older version missed presses part of the time.
-- **A game shows its title but will not start:** use the start key named above (BTNC for Space Invaders).
+- **A game shows its title but will not start:** use the start key named above (BTNC).

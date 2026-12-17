@@ -1,4 +1,4 @@
-# Builds the official riscv-tests (rv32ui, rv32um) for GoonChrisPU.
+# Builds the official riscv-tests (rv32ui, rv32um) for ChrisPU.
 # Output: build/<suite>-<test>.bin (flat image loaded at address 0) and .dump
 CC      = riscv64-elf-gcc
 OBJCOPY = riscv64-elf-objcopy

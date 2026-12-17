@@ -1,8 +1,8 @@
-// riscv-tests environment for GoonChrisPU (bare metal, no CSRs, no memory-mapped tohost).
+// riscv-tests environment for ChrisPU (bare metal, no CSRs, no memory-mapped tohost).
 // pass: the all-zero word is the CPU's end-of-program marker (done_flag)
 // fail: x31 = -1, then halt; gp (TESTNUM) holds the failing test number
-#ifndef _ENV_GOONCHRISPU_H
-#define _ENV_GOONCHRISPU_H
+#ifndef _ENV_CHRISPU_H
+#define _ENV_CHRISPU_H
 
 #define RVTEST_RV32U  .macro init; .endm
 #define RVTEST_RV64U  RVTEST_RV32U

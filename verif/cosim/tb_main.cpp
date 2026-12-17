@@ -3,7 +3,7 @@
 //   ./VChrisPU <test.bin> <retire.log> [max_cycles] [base]
 //   base = address the image is linked at (default 0); must equal the build's CHRISPU_ENTRY
 //
-// Instruction memory model = the one in tb/test_isa.py: the BRAM returns the 64-bit packet
+// Instruction memory model: the BRAM returns the 64-bit packet
 // {mem[a+4], mem[a]} one clock after the address. RVFI is sampled just before each rising
 // edge, which is when the ROB consumes its commit.
 //

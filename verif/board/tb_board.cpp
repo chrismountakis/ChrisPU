@@ -4,7 +4,7 @@
 //
 // DDR is a flat memory from CORE_BASE up to the end of the frame buffer; the image is loaded at CORE_BASE, where the
 // core starts. Both AXI ports are served here. The I port is a read slave with a fixed latency per burst. The D port
-// serves reads, writes and the I/O registers of sw/common/boardmap.h (buttons and switches from the environment,
+// serves reads, writes and the I/O registers of software/common/boardmap.h (buttons and switches from the environment,
 // LEDs recorded). The console ring in the mailbox is printed. The frame buffer is shown the way indexed_scaler does it (palette, integer scale, centered) and written as a PPM when the LED
 // register reaches a frame number listed in BOARD_SNAP (comma separated) and when the run ends.
 //
@@ -19,7 +19,7 @@
 
 #include "VChrisPU.h"
 #include "verilated.h"
-#include "../../sw/common/boardmap.h"
+#include "../../software/common/boardmap.h"
 
 static uint64_t g_cycle = 0;   // for the LED log
 static const uint32_t DDR_END = FB_BASE + FB_BYTES;

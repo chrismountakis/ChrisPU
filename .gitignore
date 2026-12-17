@@ -1,32 +1,27 @@
 .DS_Store
 __pycache__/
 build/
-ChrisPU_Soc/
-sdcard/out/
-fw/*.elf
-fw/fw.map
-verif/third_party
-sw/pacman/pacman_board.c
-# Vivado build and log files
+
+# Vivado project made by hardware/create_project.tcl, and Vivado's own files
+hardware/ChrisPU_Soc/
+.Xil/
 *.jou
 *.log
 *.str
 *.pb
 *.wdb
 *.vcd
-.Xil/
-# Ignore heavy IP and Block Design caches
-*.cache/
-*.hw/
-*.ip_user_files/
-*.runs/
-*.sim/
-*.xpr
-*.bd
-# Generated Vivado project
-# Simulation
-sim_build/
-results.xml
 *.fst
-# riscv-tests build output
-sw/build/
+
+# firmware build output
+firmware/*.elf
+firmware/fw.map
+
+# SD card contents made by firmware/make_sdcard.sh
+sdcard/out/
+
+# programs kept out of the repository (they embed third-party game data)
+software/pacman/
+
+# verification: Spike and riscv-dv sources
+verif/third_party/
